@@ -318,6 +318,24 @@
   .ct-stripe { height:6px; background: repeating-linear-gradient(90deg,#C1432E 0 46px,#2F6F64 46px 92px,#D9A441 92px 138px,#4A6B8A 138px 184px); }
   @media (prefers-reduced-motion: reduce) { .port-svg * { animation: none !important; } }
 </style>
+<script>
+  /* อัปเดตตัวเองอัตโนมัติ: ถ้าเบราว์เซอร์ยังจำหน้าเก่าไว้ จะโหลดเวอร์ชันล่าสุดให้ทันที */
+  (function () {
+    var EZT_BUILD = "b20261216-1030";
+    try {
+      fetch(location.pathname + "?_v=" + Date.now(), { cache: "no-store" })
+        .then(function (r) { return r.text(); })
+        .then(function (t) {
+          var m = t.match(/var EZT_BUILD = "([^"]+)"/);
+          if (m && m[1] !== EZT_BUILD && !sessionStorage.getItem("ezt_reload_" + m[1])) {
+            sessionStorage.setItem("ezt_reload_" + m[1], "1");
+            location.reload();
+          }
+        })
+        .catch(function () {});
+    } catch (e) {}
+  })();
+</script>
 </head>
 <body class="bg-[#F3EEE3] text-[#1B1B18] antialiased">
 
