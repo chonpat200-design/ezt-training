@@ -321,7 +321,7 @@
 <script>
   /* อัปเดตตัวเองอัตโนมัติ: ถ้าเบราว์เซอร์ยังจำหน้าเก่าไว้ จะโหลดเวอร์ชันล่าสุดให้ทันที */
   (function () {
-    var EZT_BUILD = "b20261217-1515";
+    var EZT_BUILD = "b20261218-0220";
     try {
       fetch(location.pathname + "?_v=" + Date.now(), { cache: "no-store" })
         .then(function (r) { return r.text(); })
@@ -3874,17 +3874,17 @@ function App() {
       const ans = C.items.map((ci) => { const n = Number(String(r[ci] ?? "").trim()); return Number.isInteger(n) && n >= 1 && n <= 5 ? n : null; });
       const date = C.date >= 0 ? parseDateCell(r[C.date]) : null;
       const emp = roster.find((e) => e.code === code && e.department === dept);
-      const why = !code ? "ไม่มีรหัสผู้เรียน" : !first ? "ไม่มีชื่อ" : !dept ? `แผนกต้องเป็น ${DEPARTMENTS.join(", ")}` : !group ? "กลุ่มต้องเป็น EZT หรือ กระดาษ" : ans.some((x) => x == null) ? "คำตอบข้อ 1–10 ต้องเป็นเลข 1–5 ครบทุกข้อ" : group === "ezt" && (!emp || emp.paper) ? "กลุ่ม EZT ต้องเป็นคนที่เรียนผ่านเว็บ (ไม่พบรหัสผู้เรียนนี้ในระบบ EZT)" : seen.has(code + "|" + dept) ? "รหัสผู้เรียนซ้ำในไฟล์" : feedbacks.some((f) => f.empId === code && f.department === dept) ? "คนนี้มีแบบประเมินในระบบแล้ว" : "";
+      const why = !code ? "ไม่มีรหัสผู้เรียน" : !first ? "ไม่มีชื่อ" : !dept ? `แผนกต้องเป็น ${DEPARTMENTS.join(", ")}` : !group ? "กลุ่มต้องเป็น EZT หรือ กระดาษ" : ans.some((x) => x == null) ? "คำตอบข้อ 1–10 ต้องเป็นเลข 1–5 ครบทุกข้อ" : group === "ezt" && (!emp || emp.paper) ? "กลุ่ม EZT ต้องเป็นคนที่เรียนผ่านเว็บ (ไม่พบรหัสผู้เรียนนี้ในระบบ EZT)" : seen.has(code + "|" + dept) ? "รหัสผู้เรียนซ้ำในไฟล์" : feedbacks.some((f) => f.empId === code && f.department === dept && !f.importedAt) ? "คนนี้ตอบแบบประเมินผ่านเว็บแล้ว" : "";
       if (why) { bad.push(`แถว ${line} (${code || "-"}): ${why}`); return; }
       seen.add(code + "|" + dept);
-      ok.push({ code, first: emp ? emp.firstName || first : first, last: emp ? emp.lastName || last : last, dept, group, ans, score: computeSusScore(ans), comment: C.comment >= 0 ? String(r[C.comment] || "").trim() : "", date });
+      ok.push({ replace: feedbacks.some((f) => f.empId === code && f.department === dept), code, first: emp ? emp.firstName || first : first, last: emp ? emp.lastName || last : last, dept, group, ans, score: computeSusScore(ans), comment: C.comment >= 0 ? String(r[C.comment] || "").trim() : "", date });
     });
     if (!ok.length) {
       setModalConfig({ isOpen: true, type: "alert", message: `ไม่มีแถวที่นำเข้าได้ครับ${bad.length ? "\n" + bad.slice(0, 10).join("\n") : ""}` });
       return;
     }
     const nE = ok.filter((x) => x.group === "ezt").length, nP = ok.length - nE;
-    const preview = ok.slice(0, 6).map((x) => `• ${x.code} ${x.first} (${x.dept}) SUS ${x.score} · ${x.group === "ezt" ? "EZT (นับรวม)" : "กระดาษ (แยกไว้)"}`).join("\n");
+    const preview = ok.slice(0, 6).map((x) => `• ${x.code} ${x.first} (${x.dept}) SUS ${x.score} · ${x.group === "ezt" ? "EZT (นับรวม)" : "กระดาษ (แยกไว้)"}${x.replace ? " · แทนที่ชุดที่นำเข้าก่อนหน้า" : ""}`).join("\n");
     setModalConfig({
       isOpen: true,
       type: "confirm",
