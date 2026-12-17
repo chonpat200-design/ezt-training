@@ -321,7 +321,7 @@
 <script>
   /* อัปเดตตัวเองอัตโนมัติ: ถ้าเบราว์เซอร์ยังจำหน้าเก่าไว้ จะโหลดเวอร์ชันล่าสุดให้ทันที */
   (function () {
-    var EZT_BUILD = "b20261217-1345";
+    var EZT_BUILD = "b20261217-1430";
     try {
       fetch(location.pathname + "?_v=" + Date.now(), { cache: "no-store" })
         .then(function (r) { return r.text(); })
@@ -1862,6 +1862,7 @@ function buildStatusRows({ records, certificates, activity, deptFilter }) {
     if (!cur.firstName && x.firstName) cur.firstName = x.firstName;
     if (!cur.lastName && x.lastName) cur.lastName = x.lastName;
     if (x.staffCode) cur.staffCode = x.staffCode;
+    if (x.source === "paper") cur.paper = true;
     rosterMap[key] = cur;
   });
   const roster = Object.values(rosterMap);
@@ -2467,7 +2468,7 @@ function AnswerProgress({ done, total }) {
   return /* @__PURE__ */ React.createElement("div", { className: "sticky top-0 z-10 -mx-1 px-1 py-2 bg-white/90 backdrop-blur-sm" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[11px] mb-1" }, /* @__PURE__ */ React.createElement("span", { className: "text-[#1B1B18]/55" }, "ตอบแล้ว ", done, "/", total, " ข้อ"), /* @__PURE__ */ React.createElement("span", { className: done === total && total > 0 ? "text-[#2F6F64] font-semibold" : "text-[#1B1B18]/35" }, done === total && total > 0 ? "พร้อมส่งคำตอบ ✓" : `${pct}%`)), /* @__PURE__ */ React.createElement("div", { className: "h-1.5 bg-[#1B1B18]/8 rounded-full overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "h-full rounded-full xp-fill", style: { width: `${pct}%`, background: done === total && total > 0 ? "#2F6F64" : "#C1432E" } })));
 }
 function AdminOverview({ rows, records, quizReports, feedbacks, deptFilter }) {
-  const recs = deptFilter ? records.filter((r) => r.department === deptFilter) : records;
+  const recs = (deptFilter ? records.filter((r) => r.department === deptFilter) : records).filter((r) => r.source !== "paper");
   const avg = (a) => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
   const total = rows.length;
   const validCert = rows.filter((r) => r.status === "certified" || r.status === "near").length;
@@ -3528,12 +3529,12 @@ function App() {
       const P = XL_PALETTE;
       const tone = { expired: "red", stalled: "red", near: "amber", failed: "amber", learning: "blue", notstart: "gray", certified: "green" };
       const colors = { red: [P.redBg, P.redFg], amber: [P.amberBg, P.amberFg], blue: [P.blueBg, P.blueFg], gray: [P.grayBg, P.grayFg], green: [P.greenBg, P.greenFg] };
-      const data = rows.map((r) => [r.emp.code, r.emp.staffCode || "", r.emp.firstName, r.emp.lastName, r.emp.department, STATUS_META[r.status].label, r.done, r.total, r.startedAt ? r.startedAt.slice(0, 10) : "", r.lastActive ? r.lastActive.slice(0, 10) : "", r.idleDays ?? "", r.daysInProgress || "", r.cert ? r.cert.issueDate.slice(0, 10) : "", r.cert ? r.cert.expiryDate.slice(0, 10) : "", r.daysLeft ?? "", r.rounds]);
+      const data = rows.map((r) => [r.emp.code, r.emp.staffCode || "", r.emp.firstName, r.emp.lastName, r.emp.department, STATUS_META[r.status].label, r.done, r.total, r.startedAt ? r.startedAt.slice(0, 10) : "", r.lastActive ? r.lastActive.slice(0, 10) : "", r.idleDays ?? "", r.daysInProgress || "", r.cert ? r.cert.issueDate.slice(0, 10) : "", r.cert ? r.cert.expiryDate.slice(0, 10) : "", r.daysLeft ?? "", r.rounds, r.emp.paper ? "บันทึกจากกระดาษ (อบรมแบบเดิม)" : "ระบบ EZT"]);
       const bytes = buildXlsx({
         sheetName: "สถานะรายคน",
-        headers: ["รหัสผู้เรียน", "รหัสพนักงาน", "ชื่อ", "นามสกุล", "แผนก", "สถานะ", "บทเรียนที่ทำแล้ว", "บทเรียนทั้งหมด", "วันที่เริ่ม", "ใช้งานล่าสุด", "ไม่เข้าระบบมา (วัน)", "เรียนมาแล้ว (วัน)", "ออกใบรับรองเมื่อ", "หมดอายุ", "เหลืออายุ (วัน)", "จำนวนรอบที่ทำ"],
+        headers: ["รหัสผู้เรียน", "รหัสพนักงาน", "ชื่อ", "นามสกุล", "แผนก", "สถานะ", "บทเรียนที่ทำแล้ว", "บทเรียนทั้งหมด", "วันที่เริ่ม", "ใช้งานล่าสุด", "ไม่เข้าระบบมา (วัน)", "เรียนมาแล้ว (วัน)", "ออกใบรับรองเมื่อ", "หมดอายุ", "เหลืออายุ (วัน)", "จำนวนรอบที่ทำ", "แหล่งข้อมูล"],
         rows: data,
-        widths: [14, 14, 14, 18, 32, 22, 14, 14, 14, 14, 14, 14, 16, 14, 14, 14],
+        widths: [14, 14, 14, 18, 32, 22, 14, 14, 14, 14, 14, 14, 16, 14, 14, 14, 26],
         cellStyle: (ri, c, v, row) => {
           if (c === 5) {
             const k = colors[tone[rows[ri].status]] || colors.gray;
@@ -3726,6 +3727,105 @@ function App() {
       }
     });
   };
+  const paperImportRef = useRef(null);
+  const PAPER_HEADERS = ["รหัสผู้เรียน", "รหัสพนักงาน", "ชื่อ", "นามสกุล", "แผนก", "คะแนนก่อนเรียน (%)", "คะแนนหลังเรียน (%)", "วันที่อบรม (ปี ค.ศ.-เดือน-วัน)"];
+  const downloadPaperTemplate = () => {
+    const bytes = buildXlsx({
+      sheetName: "บันทึกจากกระดาษ",
+      headers: PAPER_HEADERS,
+      rows: [["P-0001", "1234", "ตัวอย่าง", "ลบแถวนี้ก่อนนำเข้า", "HR", 45, 85, "2026-11-20"]],
+      widths: [14, 14, 16, 22, 14, 18, 18, 24],
+      cellStyle: () => ({ color: "8A6414" })
+    });
+    downloadXlsxFile(bytes, "EZT_แม่แบบบันทึกจากกระดาษ.xlsx");
+  };
+  const parseScorePct = (v) => {
+    const t = String(v ?? "").replace(/[%\s]/g, "");
+    if (!t) return null;
+    const m = /^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/.exec(t);
+    const n = m ? (parseFloat(m[1]) / parseFloat(m[2])) * 100 : parseFloat(t);
+    return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n) : null;
+  };
+  const parseDateCell = (v) => {
+    const t = String(v ?? "").trim();
+    if (!t) return null;
+    if (/^\d{4,5}(\.\d+)?$/.test(t)) { const d = new Date(Math.round((parseFloat(t) - 25569) * 86400000)); return isNaN(d) ? null : d; }
+    let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(t);
+    if (m) { let y = +m[1]; if (y > 2400) y -= 543; return new Date(Date.UTC(y, +m[2] - 1, +m[3], 3)); }
+    m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/.exec(t);
+    if (m) { let y = +m[3]; if (y > 2400) y -= 543; return new Date(Date.UTC(y, +m[2] - 1, +m[1], 3)); }
+    return null;
+  };
+  const handleImportPaper = async (file) => {
+    if (!file) return;
+    let rows;
+    try {
+      rows = await readSheetRows(file);
+    } catch (err) {
+      setModalConfig({ isOpen: true, type: "alert", message: err && err.message === "browser-unsupported" ? "เบราว์เซอร์นี้อ่านไฟล์ Excel ไม่ได้ กรุณาใช้ Chrome หรือ Edge รุ่นล่าสุด หรือบันทึกไฟล์เป็น .csv ครับ" : "อ่านไฟล์ไม่ได้ กรุณาใช้ไฟล์ .xlsx หรือ .csv ตามแม่แบบครับ" });
+      return;
+    }
+    const norm = (x) => String(x || "").replace(/\s+/g, "").toLowerCase();
+    const hi = rows.findIndex((r) => (r || []).some((c) => norm(c) === "รหัสผู้เรียน"));
+    const head = hi >= 0 ? rows[hi].map(norm) : [];
+    const col = (prefix) => head.findIndex((h) => h.startsWith(norm(prefix)));
+    const C = { code: col("รหัสผู้เรียน"), staff: col("รหัสพนักงาน"), first: col("ชื่อ"), last: col("นามสกุล"), dept: col("แผนก"), pre: col("คะแนนก่อนเรียน"), post: col("คะแนนหลังเรียน"), date: col("วันที่") };
+    if ([C.code, C.first, C.last, C.dept, C.pre, C.post].some((x) => x < 0)) {
+      setModalConfig({ isOpen: true, type: "alert", message: "หัวตารางไม่ตรงกับแม่แบบ ต้องมีคอลัมน์: รหัสผู้เรียน, ชื่อ, นามสกุล, แผนก, คะแนนก่อนเรียน, คะแนนหลังเรียน (รหัสพนักงานและวันที่อบรมใส่หรือไม่ก็ได้) กด \"แม่แบบ\" เพื่อดาวน์โหลดไฟล์ตัวอย่างครับ" });
+      return;
+    }
+    const existing = buildStatusRows({ records, certificates, activity, deptFilter: "" }).map((r) => r.emp);
+    const deptOf = (t) => DEPARTMENTS.find((d) => norm(d) === norm(t)) || "";
+    const ok = [], bad = [], seen = new Set();
+    rows.slice(hi + 1).forEach((r, k) => {
+      r = r || [];
+      const line = hi + k + 2;
+      const code = String(r[C.code] || "").trim().toUpperCase();
+      const first = String(r[C.first] || "").trim(), last = String(r[C.last] || "").trim();
+      if (!code && !first && !last) return;
+      const dept = deptOf(r[C.dept]);
+      const pre = parseScorePct(r[C.pre]), post = parseScorePct(r[C.post]);
+      const date = C.date >= 0 ? parseDateCell(r[C.date]) : null;
+      const why = !code ? "ไม่มีรหัสผู้เรียน" : !/^[A-Z0-9-]{3,20}$/.test(code) ? "รหัสผู้เรียนใช้ได้เฉพาะ A-Z 0-9 และ - (3–20 ตัว)" : !first || !last ? "ไม่มีชื่อหรือนามสกุล" : !dept ? `แผนกต้องเป็น ${DEPARTMENTS.join(", ")}` : pre == null || post == null ? "คะแนนต้องเป็น 0–100 หรือ เช่น 17/20" : C.date >= 0 && String(r[C.date] || "").trim() && !date ? "อ่านวันที่ไม่ได้ (ใช้ 2026-11-20 หรือ 20/11/2569)" : seen.has(code + "|" + dept) ? "รหัสผู้เรียนซ้ำในไฟล์" : existing.some((e) => e.code === code && e.department === dept) ? "รหัสผู้เรียนนี้มีในระบบแล้ว" : "";
+      if (why) { bad.push(`แถว ${line} (${code || "-"}): ${why}`); return; }
+      seen.add(code + "|" + dept);
+      ok.push({ code, staff: cleanStaffCode(C.staff >= 0 ? r[C.staff] : ""), first, last, dept, pre, post, date: date || new Date() });
+    });
+    if (!ok.length) {
+      setModalConfig({ isOpen: true, type: "alert", message: `ไม่มีแถวที่นำเข้าได้ครับ${bad.length ? "\n" + bad.slice(0, 10).join("\n") : ""}` });
+      return;
+    }
+    const nCert = ok.filter((x) => x.post >= CERTIFICATE_MIN_AVG_POST_SCORE).length;
+    const preview = ok.slice(0, 6).map((x) => `• ${x.code} ${x.first} ${x.last} (${x.dept}) ก่อน ${x.pre}% → หลัง ${x.post}%${x.post >= CERTIFICATE_MIN_AVG_POST_SCORE ? " ✓ใบรับรอง" : ""}`).join("\n");
+    setModalConfig({
+      isOpen: true,
+      type: "confirm",
+      message: `นำเข้าบันทึกจากกระดาษ ${ok.length} คน และออกใบรับรอง ${nCert} คน (หลังเรียน ${CERTIFICATE_MIN_AVG_POST_SCORE}% ขึ้นไป) ใช่ไหมครับ?\n${preview}${ok.length > 6 ? `\n… และอีก ${ok.length - 6} คน` : ""}${bad.length ? `\n\nข้ามไป ${bad.length} แถว:\n${bad.slice(0, 8).join("\n")}` : ""}\n\nทุกรายการจะติดป้าย "บันทึกจากกระดาษ" และมีคอลัมน์แหล่งข้อมูลใน Excel เพื่อแยกออกจากผลที่เรียนผ่านระบบ EZT`,
+      onConfirm: async () => {
+        setModalConfig({ isOpen: false, type: "alert", message: "", onConfirm: null });
+        let done = 0, certs = 0, fail = 0;
+        for (const x of ok) {
+          try {
+            const iso = x.date.toISOString();
+            await setStaffCode(x.code, x.dept, x.staff, { firstName: x.first, lastName: x.last, source: "paper", firstSeen: iso, lastSeen: iso });
+            await saveRecord({ empId: x.code, firstName: x.first, lastName: x.last, department: x.dept, topicId: LESSON.id, topicTitle: LESSON.title, preScore: x.pre, postScore: x.post, improvement: x.post - x.pre, weakSkills: [], date: x.date.toLocaleDateString("th-TH"), ts: iso, startedAt: iso, source: "paper", importedAt: new Date().toISOString() });
+            if (x.post >= CERTIFICATE_MIN_AVG_POST_SCORE) {
+              const exp = new Date(x.date); exp.setMonth(exp.getMonth() + CERTIFICATE_VALID_MONTHS);
+              const pct = x.pre === 0 ? (x.post > 0 ? 100 : 0) : Math.round((x.post - x.pre) / x.pre * 100);
+              await saveCertificate({ certId: generateCertId(x.dept), empId: x.code, firstName: x.first, lastName: x.last, department: x.dept, issueDate: iso, expiryDate: exp.toISOString(), topicsCompleted: 1, avgImprovementPct: pct, avgPostScore: x.post, source: "paper" });
+              certs++;
+            }
+            done++;
+          } catch (err) {
+            console.error("paper import failed:", x.code, err);
+            fail++;
+          }
+        }
+        await loadRecords();
+        setModalConfig({ isOpen: true, type: "alert", message: `นำเข้าแล้ว ${done} คน ออกใบรับรอง ${certs} ใบ${fail ? `\nไม่สำเร็จ ${fail} คน กรุณาลองใหม่` : ""}` });
+      }
+    });
+  };
   const confirmDeleteLearner = (emp) => setModalConfig({
     isOpen: true,
     type: "confirm",
@@ -3746,7 +3846,7 @@ function App() {
     const meta = STATUS_META[r.status];
     const pct = r.total ? Math.round(r.done / r.total * 100) : 0;
     const canRemind = ["expired", "near", "stalled", "failed", "notstart"].includes(r.status);
-    return /* @__PURE__ */ React.createElement("tr", { key: r.emp.code, className: "border-b border-[#1B1B18]/6 last:border-0" }, /* @__PURE__ */ React.createElement("td", { className: "p-4" }, r.emp.firstName, " ", r.emp.lastName, /* @__PURE__ */ React.createElement("div", { className: "text-xs text-[#1B1B18]/40" }, r.emp.code), onDelete && codeEdit.key === r.emp.code + "|" + r.emp.department ? /* @__PURE__ */ React.createElement("div", { className: "mt-1.5 flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("input", { autoFocus: true, value: codeEdit.value, maxLength: 40, onChange: (e) => setCodeEdit({ ...codeEdit, value: e.target.value }), onKeyDown: (e) => { if (e.key === "Enter") saveStaffCode(r.emp); if (e.key === "Escape") setCodeEdit({ key: "", value: "", saving: false }); }, placeholder: "1234 / A1234", title: "LCB1 ใส่รหัสได้เลย · LCMT ใส่ A นำหน้า", className: "w-28 px-2 py-1 text-xs border border-[#1B1B18]/20 rounded-md" }), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: codeEdit.saving, onClick: () => saveStaffCode(r.emp), className: "text-[11px] px-2 py-1 rounded-md bg-[#2F6F64] text-white disabled:opacity-50" }, codeEdit.saving ? "..." : "บันทึก"), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setCodeEdit({ key: "", value: "", saving: false }), className: "text-[11px] px-1.5 py-1 text-[#1B1B18]/50" }, "ยกเลิก")) : /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-[11px] " + (r.emp.staffCode ? "text-[#1B1B18]/70" : "text-[#B8622A]") }, r.emp.staffCode ? "รหัสพนักงาน: " + r.emp.staffCode : "ยังไม่มีรหัสพนักงาน", onDelete && /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setCodeEdit({ key: r.emp.code + "|" + r.emp.department, value: r.emp.staffCode || "", saving: false }), className: "ml-2 text-[11px] text-[#2F6F64] hover:underline" }, r.emp.staffCode ? "แก้รหัส" : "เพิ่มรหัส")), onDelete && /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => onDelete(r.emp), className: "mt-1 text-[11px] text-[#C1432E] hover:underline" }, "ลบผู้เรียนนี้")), showDept && /* @__PURE__ */ React.createElement("td", { className: "p-4 text-xs" }, /* @__PURE__ */ React.createElement("span", { className: "mr-1" }, deptIcon(r.emp.department)), r.emp.department), /* @__PURE__ */ React.createElement("td", { className: "p-4" }, /* @__PURE__ */ React.createElement("span", { className: `text-xs font-medium px-2.5 py-1 rounded-full whitespace-nowrap ${meta.cls}` }, meta.label)), /* @__PURE__ */ React.createElement("td", { className: "p-4 min-w-[120px]" }, /* @__PURE__ */ React.createElement("div", { className: "text-xs text-[#1B1B18]/65 mb-1" }, r.done, "/", r.total, " บทเรียน"), /* @__PURE__ */ React.createElement("div", { className: "h-1.5 bg-[#1B1B18]/8 rounded-full overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "h-full bg-[#2F6F64]", style: { width: `${pct}%` } }))), /* @__PURE__ */ React.createElement("td", { className: "p-4 text-center text-xs" }, r.startedAt ? /* @__PURE__ */ React.createElement(React.Fragment, null, r.daysInProgress, " วัน", /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-[#1B1B18]/40" }, "เริ่ม ", fmtDate(r.startedAt))) : "—"), /* @__PURE__ */ React.createElement("td", { className: "p-4 text-xs" }, r.lastActive ? /* @__PURE__ */ React.createElement(React.Fragment, null, fmtDate(r.lastActive), /* @__PURE__ */ React.createElement("div", { className: `text-[10px] ${r.idleDays > STALE_DAYS && r.status !== "certified" ? "text-[#C1432E]" : "text-[#1B1B18]/40"}` }, r.idleDays === 0 ? "วันนี้" : `${r.idleDays} วันที่แล้ว`)) : "—"), /* @__PURE__ */ React.createElement("td", { className: "p-4 text-xs" }, r.cert ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `font-semibold ${r.daysLeft <= 0 ? "text-[#C1432E]" : r.daysLeft <= NEAR_EXPIRY_DAYS ? "text-[#8A6414]" : "text-[#2F6F64]"}` }, r.daysLeft <= 0 ? `หมดอายุมา ${Math.abs(r.daysLeft)} วัน` : `เหลือ ${r.daysLeft} วัน`), /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-[#1B1B18]/40" }, "ออก ", fmtDate(r.cert.issueDate), " · หมด ", fmtDate(r.cert.expiryDate))) : /* @__PURE__ */ React.createElement("span", { className: "text-[#1B1B18]/35" }, "ยังไม่มี")), /* @__PURE__ */ React.createElement("td", { className: "p-4 text-center text-xs" }, r.rounds || "—", r.cert && r.cert.history && r.cert.history.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-[#1B1B18]/40" }, "ต่ออายุ ", r.cert.history.length, " ครั้ง")), /* @__PURE__ */ React.createElement("td", { className: "p-4 text-right" }, canRemind && /* @__PURE__ */ React.createElement("button", { onClick: () => copyText(buildReminderText([r]), "คัดลอกข้อความเตือนแล้ว นำไปวางใน LINE/Slack ได้เลยครับ"), className: "text-[11px] text-[#C1432E] hover:underline whitespace-nowrap" }, "คัดลอกข้อความเตือน")));
+    return /* @__PURE__ */ React.createElement("tr", { key: r.emp.code, className: "border-b border-[#1B1B18]/6 last:border-0" }, /* @__PURE__ */ React.createElement("td", { className: "p-4" }, r.emp.firstName, " ", r.emp.lastName, /* @__PURE__ */ React.createElement("div", { className: "text-xs text-[#1B1B18]/40" }, r.emp.code), onDelete && codeEdit.key === r.emp.code + "|" + r.emp.department ? /* @__PURE__ */ React.createElement("div", { className: "mt-1.5 flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("input", { autoFocus: true, value: codeEdit.value, maxLength: 40, onChange: (e) => setCodeEdit({ ...codeEdit, value: e.target.value }), onKeyDown: (e) => { if (e.key === "Enter") saveStaffCode(r.emp); if (e.key === "Escape") setCodeEdit({ key: "", value: "", saving: false }); }, placeholder: "1234 / A1234", title: "LCB1 ใส่รหัสได้เลย · LCMT ใส่ A นำหน้า", className: "w-28 px-2 py-1 text-xs border border-[#1B1B18]/20 rounded-md" }), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: codeEdit.saving, onClick: () => saveStaffCode(r.emp), className: "text-[11px] px-2 py-1 rounded-md bg-[#2F6F64] text-white disabled:opacity-50" }, codeEdit.saving ? "..." : "บันทึก"), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setCodeEdit({ key: "", value: "", saving: false }), className: "text-[11px] px-1.5 py-1 text-[#1B1B18]/50" }, "ยกเลิก")) : /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-[11px] " + (r.emp.staffCode ? "text-[#1B1B18]/70" : "text-[#B8622A]") }, r.emp.staffCode ? "รหัสพนักงาน: " + r.emp.staffCode : "ยังไม่มีรหัสพนักงาน", r.emp.paper && /* @__PURE__ */ React.createElement("span", { className: "ml-2 inline-block px-1.5 py-0.5 rounded bg-[#FFF1CF] text-[#8A6414] text-[10px] font-semibold align-middle", title: "นำเข้าจากบันทึกกระดาษของการอบรมแบบเดิม ไม่ได้เรียนผ่านระบบ EZT" }, "บันทึกจากกระดาษ"), onDelete && /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setCodeEdit({ key: r.emp.code + "|" + r.emp.department, value: r.emp.staffCode || "", saving: false }), className: "ml-2 text-[11px] text-[#2F6F64] hover:underline" }, r.emp.staffCode ? "แก้รหัส" : "เพิ่มรหัส")), onDelete && /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => onDelete(r.emp), className: "mt-1 text-[11px] text-[#C1432E] hover:underline" }, "ลบผู้เรียนนี้")), showDept && /* @__PURE__ */ React.createElement("td", { className: "p-4 text-xs" }, /* @__PURE__ */ React.createElement("span", { className: "mr-1" }, deptIcon(r.emp.department)), r.emp.department), /* @__PURE__ */ React.createElement("td", { className: "p-4" }, /* @__PURE__ */ React.createElement("span", { className: `text-xs font-medium px-2.5 py-1 rounded-full whitespace-nowrap ${meta.cls}` }, meta.label)), /* @__PURE__ */ React.createElement("td", { className: "p-4 min-w-[120px]" }, /* @__PURE__ */ React.createElement("div", { className: "text-xs text-[#1B1B18]/65 mb-1" }, r.done, "/", r.total, " บทเรียน"), /* @__PURE__ */ React.createElement("div", { className: "h-1.5 bg-[#1B1B18]/8 rounded-full overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "h-full bg-[#2F6F64]", style: { width: `${pct}%` } }))), /* @__PURE__ */ React.createElement("td", { className: "p-4 text-center text-xs" }, r.startedAt ? /* @__PURE__ */ React.createElement(React.Fragment, null, r.daysInProgress, " วัน", /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-[#1B1B18]/40" }, "เริ่ม ", fmtDate(r.startedAt))) : "—"), /* @__PURE__ */ React.createElement("td", { className: "p-4 text-xs" }, r.lastActive ? /* @__PURE__ */ React.createElement(React.Fragment, null, fmtDate(r.lastActive), /* @__PURE__ */ React.createElement("div", { className: `text-[10px] ${r.idleDays > STALE_DAYS && r.status !== "certified" ? "text-[#C1432E]" : "text-[#1B1B18]/40"}` }, r.idleDays === 0 ? "วันนี้" : `${r.idleDays} วันที่แล้ว`)) : "—"), /* @__PURE__ */ React.createElement("td", { className: "p-4 text-xs" }, r.cert ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `font-semibold ${r.daysLeft <= 0 ? "text-[#C1432E]" : r.daysLeft <= NEAR_EXPIRY_DAYS ? "text-[#8A6414]" : "text-[#2F6F64]"}` }, r.daysLeft <= 0 ? `หมดอายุมา ${Math.abs(r.daysLeft)} วัน` : `เหลือ ${r.daysLeft} วัน`), /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-[#1B1B18]/40" }, "ออก ", fmtDate(r.cert.issueDate), " · หมด ", fmtDate(r.cert.expiryDate))) : /* @__PURE__ */ React.createElement("span", { className: "text-[#1B1B18]/35" }, "ยังไม่มี")), /* @__PURE__ */ React.createElement("td", { className: "p-4 text-center text-xs" }, r.rounds || "—", r.cert && r.cert.history && r.cert.history.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-[#1B1B18]/40" }, "ต่ออายุ ", r.cert.history.length, " ครั้ง")), /* @__PURE__ */ React.createElement("td", { className: "p-4 text-right" }, canRemind && /* @__PURE__ */ React.createElement("button", { onClick: () => copyText(buildReminderText([r]), "คัดลอกข้อความเตือนแล้ว นำไปวางใน LINE/Slack ได้เลยครับ"), className: "text-[11px] text-[#C1432E] hover:underline whitespace-nowrap" }, "คัดลอกข้อความเตือน")));
   }))));
   const teamLeadRecords = records.filter((r) => r.department === teamLeadDept);
   const teamLeadGrouped = groupRecordsByEmployee(teamLeadRecords);
@@ -3777,15 +3877,16 @@ function App() {
       const P = XL_PALETTE;
       const rows = filteredRecords.map((r) => {
         const pct = r.preScore === 0 ? r.postScore > 0 ? 100 : 0 : Math.round((r.postScore - r.preScore) / r.preScore * 100);
-        return [r.empId, staffCodeOf(r.empId, r.department), r.firstName, r.lastName, r.department, r.topicTitle || "", Number(r.preScore), Number(r.postScore), Number(r.improvement), pct, r.weakSkills && r.weakSkills.length > 0 ? r.weakSkills.join(" / ") : "-", r.date || "", r.preSec ?? "", r.videoSec ?? "", r.chatSec ?? "", r.postSec ?? ""];
+        return [r.empId, staffCodeOf(r.empId, r.department), r.firstName, r.lastName, r.department, r.topicTitle || "", Number(r.preScore), Number(r.postScore), Number(r.improvement), pct, r.weakSkills && r.weakSkills.length > 0 ? r.weakSkills.join(" / ") : "-", r.date || "", r.preSec ?? "", r.videoSec ?? "", r.chatSec ?? "", r.postSec ?? "", r.source === "paper" ? "บันทึกจากกระดาษ (อบรมแบบเดิม)" : "ระบบ EZT"];
       });
       const bytes = buildXlsx({
         sheetName: "ผลสอบ",
-        headers: ["รหัสผู้เรียน", "รหัสพนักงาน", "ชื่อ", "นามสกุล", "แผนก", "บทเรียน", "คะแนนก่อนเรียน", "คะแนนหลังเรียน", "ผลต่าง (คะแนน)", "พัฒนาขึ้น (%)", "จุดอ่อนที่พบ", "วันที่", "เวลาก่อนเรียน (วินาที)", "เวลาดูคลิป (วินาที)", "เวลาแชต AI (วินาที)", "เวลาหลังเรียน (วินาที)"],
+        headers: ["รหัสผู้เรียน", "รหัสพนักงาน", "ชื่อ", "นามสกุล", "แผนก", "บทเรียน", "คะแนนก่อนเรียน", "คะแนนหลังเรียน", "ผลต่าง (คะแนน)", "พัฒนาขึ้น (%)", "จุดอ่อนที่พบ", "วันที่", "เวลาก่อนเรียน (วินาที)", "เวลาดูคลิป (วินาที)", "เวลาแชต AI (วินาที)", "เวลาหลังเรียน (วินาที)", "แหล่งข้อมูล"],
         rows,
-        widths: [14, 14, 14, 18, 32, 32, 14, 14, 14, 14, 36, 22, 14, 14, 14, 14],
+        widths: [14, 14, 14, 18, 32, 32, 14, 14, 14, 14, 36, 22, 14, 14, 14, 14, 26],
         cellStyle: (ri, c, v) => {
           if (c === 7) return v >= 80 ? { fill: P.greenBg, color: P.greenFg, bold: true, align: "center" } : v >= 60 ? { fill: P.amberBg, color: P.amberFg, bold: true, align: "center" } : { fill: P.redBg, color: P.redFg, bold: true, align: "center" };
+          if (c === 16) return v === "ระบบ EZT" ? null : { fill: P.amberBg, color: P.amberFg, bold: true };
           if (c >= 12) return { align: "center" };
           if (c === 8 || c === 9) return v > 0 ? { color: P.greenFg, bold: true, align: "center" } : v < 0 ? { color: P.redFg, bold: true, align: "center" } : { align: "center" };
           return null;
@@ -3935,7 +4036,7 @@ function App() {
       },
       label,
       badge > 0 && /* @__PURE__ */ React.createElement("span", { className: "ml-2 text-[10px] bg-[#C1432E] text-white px-1.5 py-0.5 rounded-full" }, badge)
-    ))), adminTab === "results" && /* @__PURE__ */ React.createElement("div", { className: "grid sm:grid-cols-4 gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-white rounded-xl p-5 border border-[#1B1B18]/8" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-[#1B1B18]/50 mb-1" }, "จำนวนบันทึกทั้งหมด"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, filteredRecords.length)), /* @__PURE__ */ React.createElement("div", { className: "bg-white rounded-xl p-5 border border-[#1B1B18]/8" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-[#1B1B18]/50 mb-1" }, "คะแนนเฉลี่ยก่อนเรียน"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, avgPre)), /* @__PURE__ */ React.createElement("div", { className: "bg-white rounded-xl p-5 border border-[#1B1B18]/8" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-[#1B1B18]/50 mb-1" }, "คะแนนเฉลี่ยหลังเรียน"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, avgPost)), /* @__PURE__ */ React.createElement("div", { className: "bg-[#2F6F64] text-white rounded-xl p-5" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-white/70 mb-1 flex items-center gap-1" }, /* @__PURE__ */ React.createElement(TrendingUp, { className: "w-3.5 h-3.5" }), " พัฒนาขึ้นเฉลี่ย"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, avgImprovementPct > 0 ? "+" : "", avgImprovementPct, "%"))), (adminTab === "overview" || adminTab === "status" || adminTab === "results") && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("button", { className: `chip ${adminDeptFilter === "" ? "active" : ""}`, onClick: () => setAdminDeptFilter("") }, "ทั้งหมด"), DEPARTMENTS.map((d) => /* @__PURE__ */ React.createElement("button", { key: d, className: `chip ${adminDeptFilter === d ? "active" : ""}`, onClick: () => setAdminDeptFilter(d) }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1.5" }, deptIcon(d, "w-4 h-4"), d)))), adminTab === "results" && /* @__PURE__ */ React.createElement("button", { onClick: handleExportCSV, className: "btn-primary px-4 py-2.5 text-xs flex items-center gap-2" }, /* @__PURE__ */ React.createElement(Download, { className: "w-4 h-4" }), " Export Excel"), adminTab === "status" && /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("input", { ref: staffImportRef, type: "file", accept: ".xlsx,.csv", className: "hidden", onChange: (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; handleImportStaffCodes(f); } }), /* @__PURE__ */ React.createElement("button", { onClick: () => staffImportRef.current && staffImportRef.current.click(), title: "นำไฟล์ Excel สถานะรายคนที่กรอกรหัสพนักงานแล้วกลับเข้าระบบ", className: "px-4 py-2.5 text-xs flex items-center gap-2 rounded-lg border border-[#0E2233]/25 text-[#0E2233] hover:bg-[#0E2233]/5" }, /* @__PURE__ */ React.createElement(Upload, { className: "w-4 h-4" }), " Import รหัสพนักงาน"), /* @__PURE__ */ React.createElement("button", { onClick: () => handleExportStatusCSV(adminStatusRows), className: "btn-primary px-4 py-2.5 text-xs flex items-center gap-2" }, /* @__PURE__ */ React.createElement(Download, { className: "w-4 h-4" }), " Export สถานะรายคน"))), adminTab === "overview" && /* @__PURE__ */ React.createElement(AdminOverview, { key: adminDeptFilter || "all", rows: adminStatusRows, records, quizReports, feedbacks, deptFilter: adminDeptFilter }), adminTab === "status" && /* @__PURE__ */ React.createElement("div", { className: "space-y-5" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("button", { className: `chip ${statusFilter === "" ? "active" : ""}`, onClick: () => setStatusFilter("") }, "ทุกสถานะ (", adminStatusRows.length, ")"), Object.entries(STATUS_META).sort((a, b) => a[1].order - b[1].order).map(([k, m]) => {
+    ))), adminTab === "results" && /* @__PURE__ */ React.createElement("div", { className: "grid sm:grid-cols-4 gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-white rounded-xl p-5 border border-[#1B1B18]/8" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-[#1B1B18]/50 mb-1" }, "จำนวนบันทึกทั้งหมด"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, filteredRecords.length)), /* @__PURE__ */ React.createElement("div", { className: "bg-white rounded-xl p-5 border border-[#1B1B18]/8" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-[#1B1B18]/50 mb-1" }, "คะแนนเฉลี่ยก่อนเรียน"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, avgPre)), /* @__PURE__ */ React.createElement("div", { className: "bg-white rounded-xl p-5 border border-[#1B1B18]/8" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-[#1B1B18]/50 mb-1" }, "คะแนนเฉลี่ยหลังเรียน"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, avgPost)), /* @__PURE__ */ React.createElement("div", { className: "bg-[#2F6F64] text-white rounded-xl p-5" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-white/70 mb-1 flex items-center gap-1" }, /* @__PURE__ */ React.createElement(TrendingUp, { className: "w-3.5 h-3.5" }), " พัฒนาขึ้นเฉลี่ย"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, avgImprovementPct > 0 ? "+" : "", avgImprovementPct, "%"))), (adminTab === "overview" || adminTab === "status" || adminTab === "results") && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("button", { className: `chip ${adminDeptFilter === "" ? "active" : ""}`, onClick: () => setAdminDeptFilter("") }, "ทั้งหมด"), DEPARTMENTS.map((d) => /* @__PURE__ */ React.createElement("button", { key: d, className: `chip ${adminDeptFilter === d ? "active" : ""}`, onClick: () => setAdminDeptFilter(d) }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1.5" }, deptIcon(d, "w-4 h-4"), d)))), adminTab === "results" && /* @__PURE__ */ React.createElement("button", { onClick: handleExportCSV, className: "btn-primary px-4 py-2.5 text-xs flex items-center gap-2" }, /* @__PURE__ */ React.createElement(Download, { className: "w-4 h-4" }), " Export Excel"), adminTab === "status" && /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("input", { ref: paperImportRef, type: "file", accept: ".xlsx,.csv", className: "hidden", onChange: (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; handleImportPaper(f); } }), /* @__PURE__ */ React.createElement("button", { onClick: downloadPaperTemplate, title: "ดาวน์โหลดแม่แบบ Excel สำหรับกรอกผลจากบันทึกกระดาษ", className: "px-3 py-2.5 text-xs rounded-lg text-[#0E2233]/70 hover:underline" }, "แม่แบบ"), /* @__PURE__ */ React.createElement("button", { onClick: () => paperImportRef.current && paperImportRef.current.click(), title: "นำเข้าผลการอบรมแบบเดิมที่บันทึกบนกระดาษ (ใช้แม่แบบ)", className: "px-4 py-2.5 text-xs flex items-center gap-2 rounded-lg border border-[#8A6414]/35 text-[#8A6414] hover:bg-[#FFF1CF]" }, /* @__PURE__ */ React.createElement(Upload, { className: "w-4 h-4" }), " Import จากกระดาษ"), /* @__PURE__ */ React.createElement("input", { ref: staffImportRef, type: "file", accept: ".xlsx,.csv", className: "hidden", onChange: (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; handleImportStaffCodes(f); } }), /* @__PURE__ */ React.createElement("button", { onClick: () => staffImportRef.current && staffImportRef.current.click(), title: "นำไฟล์ Excel สถานะรายคนที่กรอกรหัสพนักงานแล้วกลับเข้าระบบ", className: "px-4 py-2.5 text-xs flex items-center gap-2 rounded-lg border border-[#0E2233]/25 text-[#0E2233] hover:bg-[#0E2233]/5" }, /* @__PURE__ */ React.createElement(Upload, { className: "w-4 h-4" }), " Import รหัสพนักงาน"), /* @__PURE__ */ React.createElement("button", { onClick: () => handleExportStatusCSV(adminStatusRows), className: "btn-primary px-4 py-2.5 text-xs flex items-center gap-2" }, /* @__PURE__ */ React.createElement(Download, { className: "w-4 h-4" }), " Export สถานะรายคน"))), adminTab === "overview" && /* @__PURE__ */ React.createElement(AdminOverview, { key: adminDeptFilter || "all", rows: adminStatusRows, records, quizReports, feedbacks, deptFilter: adminDeptFilter }), adminTab === "status" && /* @__PURE__ */ React.createElement("div", { className: "space-y-5" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("button", { className: `chip ${statusFilter === "" ? "active" : ""}`, onClick: () => setStatusFilter("") }, "ทุกสถานะ (", adminStatusRows.length, ")"), Object.entries(STATUS_META).sort((a, b) => a[1].order - b[1].order).map(([k, m]) => {
       const n = adminStatusRows.filter((r) => r.status === k).length;
       return /* @__PURE__ */ React.createElement("button", { key: k, className: `chip ${statusFilter === k ? "active" : ""}`, onClick: () => setStatusFilter(statusFilter === k ? "" : k) }, m.label, " (", n, ")");
     }), /* @__PURE__ */ React.createElement(
