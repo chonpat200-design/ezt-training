@@ -321,7 +321,7 @@
 <script>
   /* อัปเดตตัวเองอัตโนมัติ: ถ้าเบราว์เซอร์ยังจำหน้าเก่าไว้ จะโหลดเวอร์ชันล่าสุดให้ทันที */
   (function () {
-    var EZT_BUILD = "b20261216-1330";
+    var EZT_BUILD = "b20261217-1345";
     try {
       fetch(location.pathname + "?_v=" + Date.now(), { cache: "no-store" })
         .then(function (r) { return r.text(); })
@@ -364,6 +364,7 @@ if (FIREBASE_READY) {
   }
 }
 const IconWrapper = ({ children, className = "w-5 h-5" }) => /* @__PURE__ */ React.createElement("svg", { className, fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, children);
+const Upload = (p) => /* @__PURE__ */ React.createElement(IconWrapper, { ...p }, /* @__PURE__ */ React.createElement("path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" }), /* @__PURE__ */ React.createElement("polyline", { points: "17 8 12 3 7 8" }), /* @__PURE__ */ React.createElement("line", { x1: "12", y1: "3", x2: "12", y2: "15" }));
 const Download = (p) => /* @__PURE__ */ React.createElement(IconWrapper, { ...p }, /* @__PURE__ */ React.createElement("path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" }), /* @__PURE__ */ React.createElement("polyline", { points: "7 10 12 15 17 10" }), /* @__PURE__ */ React.createElement("line", { x1: "12", y1: "15", x2: "12", y2: "3" }));
 const LogOut = (p) => /* @__PURE__ */ React.createElement(IconWrapper, { ...p }, /* @__PURE__ */ React.createElement("path", { d: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" }), /* @__PURE__ */ React.createElement("polyline", { points: "16 17 21 12 16 7" }), /* @__PURE__ */ React.createElement("line", { x1: "21", y1: "12", x2: "9", y2: "12" }));
 const CheckCircle = (p) => /* @__PURE__ */ React.createElement(IconWrapper, { ...p }, /* @__PURE__ */ React.createElement("path", { d: "M22 11.08V12a10 10 0 1 1-5.93-9.14" }), /* @__PURE__ */ React.createElement("polyline", { points: "22 4 12 14.01 9 11.01" }));
@@ -1131,6 +1132,102 @@ function buildXlsx({ sheetName, headers, rows, widths, cellStyle }) {
     { name: "xl/styles.xml", content: stylesXml },
     { name: "xl/worksheets/sheet1.xml", content: sheet }
   ]);
+}
+// ---- Minimal .xlsx / .csv reader (no dependencies) — ใช้ตอน Import รหัสพนักงาน ----
+async function xlInflateRaw(bytes) {
+  const ds = new DecompressionStream("deflate-raw");
+  const out = new Response(new Blob([bytes]).stream().pipeThrough(ds));
+  return new Uint8Array(await out.arrayBuffer());
+}
+async function xlUnzip(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+    if (dv.getUint32(i, true) === 101010256) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("not a zip");
+  const count = dv.getUint16(eocd + 10, true);
+  let off = dv.getUint32(eocd + 16, true);
+  const files = {};
+  const dec = new TextDecoder();
+  for (let n = 0; n < count; n++) {
+    if (dv.getUint32(off, true) !== 33639248) break;
+    const method = dv.getUint16(off + 10, true);
+    const csize = dv.getUint32(off + 20, true);
+    const nlen = dv.getUint16(off + 28, true), xlen = dv.getUint16(off + 30, true), clen = dv.getUint16(off + 32, true);
+    const lho = dv.getUint32(off + 42, true);
+    const name = dec.decode(u8.subarray(off + 46, off + 46 + nlen));
+    const lnlen = dv.getUint16(lho + 26, true), lxlen = dv.getUint16(lho + 28, true);
+    const start = lho + 30 + lnlen + lxlen;
+    files[name] = { method, data: u8.subarray(start, start + csize) };
+    off += 46 + nlen + xlen + clen;
+  }
+  return {
+    names: Object.keys(files),
+    async text(name) {
+      const f = files[name];
+      if (!f) return null;
+      const raw = f.method === 8 ? await xlInflateRaw(f.data) : f.data;
+      return dec.decode(raw);
+    }
+  };
+}
+function xlColIndex(ref) {
+  const m = /^([A-Z]+)/.exec(ref || "");
+  if (!m) return -1;
+  let n = 0;
+  for (const ch of m[1]) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n - 1;
+}
+function parseCsvText(text) {
+  const rows = [];
+  let row = [], cur = "", q = false;
+  text = text.replace(/^\uFEFF/, "");
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"' && text[i + 1] === '"') { cur += '"'; i++; }
+      else if (ch === '"') q = false;
+      else cur += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ",") { row.push(cur); cur = ""; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(cur); rows.push(row); row = []; cur = "";
+    } else cur += ch;
+  }
+  if (cur !== "" || row.length) { row.push(cur); rows.push(row); }
+  return rows;
+}
+async function readSheetRows(file) {
+  const buf = await file.arrayBuffer();
+  if (/\.csv$/i.test(file.name)) return parseCsvText(new TextDecoder().decode(buf));
+  if (typeof DecompressionStream === "undefined") throw new Error("browser-unsupported");
+  const zip = await xlUnzip(buf);
+  const parser = new DOMParser();
+  const textOf = (el) => Array.from(el.getElementsByTagName("t")).map((t) => t.textContent).join("");
+  const sstXml = await zip.text("xl/sharedStrings.xml");
+  const shared = sstXml ? Array.from(parser.parseFromString(sstXml, "application/xml").getElementsByTagName("si")).map(textOf) : [];
+  const sheetName = zip.names.filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort((a, b) => parseInt(a.match(/\d+/)[0]) - parseInt(b.match(/\d+/)[0]))[0];
+  if (!sheetName) throw new Error("no sheet");
+  const doc = parser.parseFromString(await zip.text(sheetName), "application/xml");
+  const rows = [];
+  Array.from(doc.getElementsByTagName("row")).forEach((rowEl, ri) => {
+    const r = [];
+    Array.from(rowEl.getElementsByTagName("c")).forEach((c, ci) => {
+      const idx = c.getAttribute("r") ? xlColIndex(c.getAttribute("r")) : ci;
+      const t = c.getAttribute("t");
+      const v = c.getElementsByTagName("v")[0];
+      let val = "";
+      if (t === "s") val = shared[parseInt(v ? v.textContent : "0", 10)] || "";
+      else if (t === "inlineStr") { const is = c.getElementsByTagName("is")[0]; val = is ? textOf(is) : ""; }
+      else val = v ? v.textContent : "";
+      r[idx] = val;
+    });
+    const rowNum = parseInt(rowEl.getAttribute("r") || String(ri + 1), 10) - 1;
+    rows[rowNum] = Array.from(r, (x) => x == null ? "" : String(x));
+  });
+  return Array.from(rows, (x) => x || []);
 }
 function downloadXlsxFile(bytes, filename) {
   const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
@@ -3559,6 +3656,76 @@ function App() {
       setModalConfig({ isOpen: true, type: "alert", message: "บันทึกรหัสพนักงานไม่สำเร็จ กรุณาลองใหม่ครับ" });
     }
   };
+  const staffImportRef = useRef(null);
+  const handleImportStaffCodes = async (file) => {
+    if (!file) return;
+    let rows;
+    try {
+      rows = await readSheetRows(file);
+    } catch (err) {
+      console.error("import read failed:", err);
+      setModalConfig({ isOpen: true, type: "alert", message: err && err.message === "browser-unsupported" ? "เบราว์เซอร์นี้อ่านไฟล์ Excel ไม่ได้ กรุณาใช้ Chrome หรือ Edge รุ่นล่าสุด หรือบันทึกไฟล์เป็น .csv แล้ว Import ใหม่ครับ" : "อ่านไฟล์ไม่ได้ กรุณาใช้ไฟล์ .xlsx หรือ .csv ที่ Export จากหน้านี้ครับ" });
+      return;
+    }
+    const norm = (x) => String(x || "").replace(/\s+/g, "").toLowerCase();
+    const hi = rows.findIndex((r) => (r || []).some((c) => norm(c) === "รหัสผู้เรียน"));
+    const head = hi >= 0 ? rows[hi].map(norm) : [];
+    const cCode = head.indexOf("รหัสผู้เรียน"), cStaff = head.indexOf("รหัสพนักงาน"), cDept = head.indexOf("แผนก");
+    if (cCode < 0 || cStaff < 0) {
+      setModalConfig({ isOpen: true, type: "alert", message: "ไม่พบคอลัมน์ \"รหัสผู้เรียน\" และ \"รหัสพนักงาน\" ในไฟล์ กรุณาใช้ไฟล์ที่ Export จากหน้าผู้ดูแลครับ" });
+      return;
+    }
+    const known = buildStatusRows({ records, certificates, activity, deptFilter: "" }).map((r) => r.emp);
+    const changes = [], notFound = [], seen = new Set();
+    let unchanged = 0, blank = 0;
+    rows.slice(hi + 1).forEach((r) => {
+      const code = String((r || [])[cCode] || "").trim().toUpperCase();
+      if (!code) return;
+      const staff = cleanStaffCode((r || [])[cStaff]);
+      const dept = cDept >= 0 ? String(r[cDept] || "").trim() : "";
+      const matches = known.filter((e) => e.code === code && (!dept || e.department === dept));
+      if (!matches.length) { notFound.push(code); return; }
+      matches.forEach((emp) => {
+        const key = emp.code + "|" + emp.department;
+        if (seen.has(key)) return;
+        seen.add(key);
+        if (!staff) { blank++; return; }
+        const old = staffCodeOf(emp.code, emp.department);
+        if (old === staff) { unchanged++; return; }
+        changes.push({ emp, old, staff });
+      });
+    });
+    const extra = [
+      unchanged ? `รหัสเดิมตรงกันอยู่แล้ว ${unchanged} คน` : "",
+      blank ? `ช่องรหัสพนักงานว่าง ${blank} คน (ไม่แก้ไข)` : "",
+      notFound.length ? `ไม่พบรหัสผู้เรียนในระบบ ${notFound.length} แถว: ${notFound.slice(0, 5).join(", ")}${notFound.length > 5 ? " …" : ""}` : ""
+    ].filter(Boolean).join("\n");
+    if (!changes.length) {
+      setModalConfig({ isOpen: true, type: "alert", message: `ไม่มีรหัสพนักงานที่ต้องอัปเดตครับ${extra ? "\n" + extra : ""}` });
+      return;
+    }
+    const preview = changes.slice(0, 8).map((c) => `• ${c.emp.firstName} ${c.emp.lastName} (${c.emp.department}): ${c.old || "ไม่มี"} → ${c.staff}`).join("\n");
+    setModalConfig({
+      isOpen: true,
+      type: "confirm",
+      message: `อัปเดตรหัสพนักงาน ${changes.length} คนใช่ไหมครับ?\n${preview}${changes.length > 8 ? `\n… และอีก ${changes.length - 8} คน` : ""}${extra ? "\n\n" + extra : ""}\n\n(Import นี้อัปเดตเฉพาะรหัสพนักงาน ไม่แก้คะแนนหรือข้อมูลการเรียน)`,
+      onConfirm: async () => {
+        setModalConfig({ isOpen: false, type: "alert", message: "", onConfirm: null });
+        let ok = 0, fail = 0;
+        for (const c of changes) {
+          try {
+            await setStaffCode(c.emp.code, c.emp.department, c.staff, { firstName: c.emp.firstName, lastName: c.emp.lastName });
+            ok++;
+          } catch (err) {
+            console.error("import setStaffCode failed:", err);
+            fail++;
+          }
+        }
+        await loadRecords();
+        setModalConfig({ isOpen: true, type: "alert", message: `อัปเดตรหัสพนักงานแล้ว ${ok} คน${fail ? ` (ไม่สำเร็จ ${fail} คน กรุณาลองใหม่)` : ""}` });
+      }
+    });
+  };
   const confirmDeleteLearner = (emp) => setModalConfig({
     isOpen: true,
     type: "confirm",
@@ -3647,7 +3814,7 @@ function App() {
   };
   const CustomModal = () => {
     if (!modalConfig.isOpen) return null;
-    return /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-[100] flex items-center justify-center bg-[#0E2233]/60 backdrop-blur-sm p-4 animate-fade-in" }, /* @__PURE__ */ React.createElement("div", { className: "bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-slate-100" }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-bold text-[#1B1B18] mb-2 flex items-center gap-2 font-chakra" }, /* @__PURE__ */ React.createElement(Sparkles, { className: "w-5 h-5 text-[#C1432E]" }), modalConfig.type === "confirm" ? "ยืนยันการทำรายการ" : "แจ้งเตือนจากระบบ"), /* @__PURE__ */ React.createElement("p", { className: "text-slate-600 mb-6 text-sm leading-relaxed" }, modalConfig.message), /* @__PURE__ */ React.createElement("div", { className: "flex justify-end gap-3" }, modalConfig.type === "confirm" && /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-[100] flex items-center justify-center bg-[#0E2233]/60 backdrop-blur-sm p-4 animate-fade-in" }, /* @__PURE__ */ React.createElement("div", { className: "bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-slate-100" }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-bold text-[#1B1B18] mb-2 flex items-center gap-2 font-chakra" }, /* @__PURE__ */ React.createElement(Sparkles, { className: "w-5 h-5 text-[#C1432E]" }), modalConfig.type === "confirm" ? "ยืนยันการทำรายการ" : "แจ้งเตือนจากระบบ"), /* @__PURE__ */ React.createElement("p", { className: "text-slate-600 mb-6 text-sm leading-relaxed whitespace-pre-line max-h-[50vh] overflow-y-auto" }, modalConfig.message), /* @__PURE__ */ React.createElement("div", { className: "flex justify-end gap-3" }, modalConfig.type === "confirm" && /* @__PURE__ */ React.createElement(
       "button",
       {
         onClick: () => setModalConfig({ ...modalConfig, isOpen: false }),
@@ -3768,7 +3935,7 @@ function App() {
       },
       label,
       badge > 0 && /* @__PURE__ */ React.createElement("span", { className: "ml-2 text-[10px] bg-[#C1432E] text-white px-1.5 py-0.5 rounded-full" }, badge)
-    ))), adminTab === "results" && /* @__PURE__ */ React.createElement("div", { className: "grid sm:grid-cols-4 gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-white rounded-xl p-5 border border-[#1B1B18]/8" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-[#1B1B18]/50 mb-1" }, "จำนวนบันทึกทั้งหมด"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, filteredRecords.length)), /* @__PURE__ */ React.createElement("div", { className: "bg-white rounded-xl p-5 border border-[#1B1B18]/8" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-[#1B1B18]/50 mb-1" }, "คะแนนเฉลี่ยก่อนเรียน"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, avgPre)), /* @__PURE__ */ React.createElement("div", { className: "bg-white rounded-xl p-5 border border-[#1B1B18]/8" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-[#1B1B18]/50 mb-1" }, "คะแนนเฉลี่ยหลังเรียน"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, avgPost)), /* @__PURE__ */ React.createElement("div", { className: "bg-[#2F6F64] text-white rounded-xl p-5" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-white/70 mb-1 flex items-center gap-1" }, /* @__PURE__ */ React.createElement(TrendingUp, { className: "w-3.5 h-3.5" }), " พัฒนาขึ้นเฉลี่ย"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, avgImprovementPct > 0 ? "+" : "", avgImprovementPct, "%"))), (adminTab === "overview" || adminTab === "status" || adminTab === "results") && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("button", { className: `chip ${adminDeptFilter === "" ? "active" : ""}`, onClick: () => setAdminDeptFilter("") }, "ทั้งหมด"), DEPARTMENTS.map((d) => /* @__PURE__ */ React.createElement("button", { key: d, className: `chip ${adminDeptFilter === d ? "active" : ""}`, onClick: () => setAdminDeptFilter(d) }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1.5" }, deptIcon(d, "w-4 h-4"), d)))), adminTab === "results" && /* @__PURE__ */ React.createElement("button", { onClick: handleExportCSV, className: "btn-primary px-4 py-2.5 text-xs flex items-center gap-2" }, /* @__PURE__ */ React.createElement(Download, { className: "w-4 h-4" }), " Export Excel"), adminTab === "status" && /* @__PURE__ */ React.createElement("button", { onClick: () => handleExportStatusCSV(adminStatusRows), className: "btn-primary px-4 py-2.5 text-xs flex items-center gap-2" }, /* @__PURE__ */ React.createElement(Download, { className: "w-4 h-4" }), " Export สถานะรายคน")), adminTab === "overview" && /* @__PURE__ */ React.createElement(AdminOverview, { key: adminDeptFilter || "all", rows: adminStatusRows, records, quizReports, feedbacks, deptFilter: adminDeptFilter }), adminTab === "status" && /* @__PURE__ */ React.createElement("div", { className: "space-y-5" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("button", { className: `chip ${statusFilter === "" ? "active" : ""}`, onClick: () => setStatusFilter("") }, "ทุกสถานะ (", adminStatusRows.length, ")"), Object.entries(STATUS_META).sort((a, b) => a[1].order - b[1].order).map(([k, m]) => {
+    ))), adminTab === "results" && /* @__PURE__ */ React.createElement("div", { className: "grid sm:grid-cols-4 gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-white rounded-xl p-5 border border-[#1B1B18]/8" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-[#1B1B18]/50 mb-1" }, "จำนวนบันทึกทั้งหมด"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, filteredRecords.length)), /* @__PURE__ */ React.createElement("div", { className: "bg-white rounded-xl p-5 border border-[#1B1B18]/8" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-[#1B1B18]/50 mb-1" }, "คะแนนเฉลี่ยก่อนเรียน"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, avgPre)), /* @__PURE__ */ React.createElement("div", { className: "bg-white rounded-xl p-5 border border-[#1B1B18]/8" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-[#1B1B18]/50 mb-1" }, "คะแนนเฉลี่ยหลังเรียน"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, avgPost)), /* @__PURE__ */ React.createElement("div", { className: "bg-[#2F6F64] text-white rounded-xl p-5" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs text-white/70 mb-1 flex items-center gap-1" }, /* @__PURE__ */ React.createElement(TrendingUp, { className: "w-3.5 h-3.5" }), " พัฒนาขึ้นเฉลี่ย"), /* @__PURE__ */ React.createElement("p", { className: "font-chakra text-2xl font-semibold" }, avgImprovementPct > 0 ? "+" : "", avgImprovementPct, "%"))), (adminTab === "overview" || adminTab === "status" || adminTab === "results") && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("button", { className: `chip ${adminDeptFilter === "" ? "active" : ""}`, onClick: () => setAdminDeptFilter("") }, "ทั้งหมด"), DEPARTMENTS.map((d) => /* @__PURE__ */ React.createElement("button", { key: d, className: `chip ${adminDeptFilter === d ? "active" : ""}`, onClick: () => setAdminDeptFilter(d) }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1.5" }, deptIcon(d, "w-4 h-4"), d)))), adminTab === "results" && /* @__PURE__ */ React.createElement("button", { onClick: handleExportCSV, className: "btn-primary px-4 py-2.5 text-xs flex items-center gap-2" }, /* @__PURE__ */ React.createElement(Download, { className: "w-4 h-4" }), " Export Excel"), adminTab === "status" && /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("input", { ref: staffImportRef, type: "file", accept: ".xlsx,.csv", className: "hidden", onChange: (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; handleImportStaffCodes(f); } }), /* @__PURE__ */ React.createElement("button", { onClick: () => staffImportRef.current && staffImportRef.current.click(), title: "นำไฟล์ Excel สถานะรายคนที่กรอกรหัสพนักงานแล้วกลับเข้าระบบ", className: "px-4 py-2.5 text-xs flex items-center gap-2 rounded-lg border border-[#0E2233]/25 text-[#0E2233] hover:bg-[#0E2233]/5" }, /* @__PURE__ */ React.createElement(Upload, { className: "w-4 h-4" }), " Import รหัสพนักงาน"), /* @__PURE__ */ React.createElement("button", { onClick: () => handleExportStatusCSV(adminStatusRows), className: "btn-primary px-4 py-2.5 text-xs flex items-center gap-2" }, /* @__PURE__ */ React.createElement(Download, { className: "w-4 h-4" }), " Export สถานะรายคน"))), adminTab === "overview" && /* @__PURE__ */ React.createElement(AdminOverview, { key: adminDeptFilter || "all", rows: adminStatusRows, records, quizReports, feedbacks, deptFilter: adminDeptFilter }), adminTab === "status" && /* @__PURE__ */ React.createElement("div", { className: "space-y-5" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("button", { className: `chip ${statusFilter === "" ? "active" : ""}`, onClick: () => setStatusFilter("") }, "ทุกสถานะ (", adminStatusRows.length, ")"), Object.entries(STATUS_META).sort((a, b) => a[1].order - b[1].order).map(([k, m]) => {
       const n = adminStatusRows.filter((r) => r.status === k).length;
       return /* @__PURE__ */ React.createElement("button", { key: k, className: `chip ${statusFilter === k ? "active" : ""}`, onClick: () => setStatusFilter(statusFilter === k ? "" : k) }, m.label, " (", n, ")");
     }), /* @__PURE__ */ React.createElement(
